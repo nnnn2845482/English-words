@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Trainer — облачный список слов</title>
+<style>
+  :root{
+    --bg:#0f1220; --card:#1a1f35; --card2:#232a47; --text:#e8ebf7;
+    --muted:#8b93b5; --accent:#5b8cff; --accent2:#7c5cff;
+    --ok:#22c55e; --bad:#ef4444; --border:#2c3357;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{
+    margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    background:radial-gradient(1200px 600px at 10% -10%, #1b2244 0%, var(--bg) 55%);
+    color:var(--text); min-height:100vh; padding:18px;
+  }
+  .wrap{max-width:820px; margin:0 auto}
+  h1{font-size:22px; margin:0 0 4px}
+  .sub{color:var(--muted); font-size:13px; margin-bottom:18px}
+
+  .tabs{display:flex; gap:6px; background:var(--card); padding:6px; border-radius:14px; border:1px solid var(--border); margin-bottom:18px; flex-wrap:wrap}
+  .tab{flex:1; min-width:90px; padding:10px 6px; border:0; border-radius:10px; background:transparent; color:var(--muted);
+       font-size:13px; font-weight:600; cursor:pointer; transition:.2s}
+  .tab.active{background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; box-shadow:0 6px 18px rgba(91,140,255,.35)}
+
+  .card{background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px; margin-bottom:14px}
+  .row{display:flex; gap:10px; flex-wrap:wrap}
+  input[type=text],input[type=password],input[type=email]{
+    flex:1; min-width:140px; padding:12px 14px; border-radius:11px; border:1px solid var(--border);
+    background:var(--card2); color:var(--text); font-size:15px; outline:none; transition:.2s
+  }
+  input:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,140,255,.18)}
+  input::placeholder{color:#6b7398}
+
+  button.btn{
+    padding:12px 18px; border:0; border-radius:11px; cursor:pointer; font-size:15px; font-weight:600;
+    background:linear-gradient(135deg,var(--accent),var(--accent2)); color:#fff; transition:.15s;
+  }
+  button.btn:hover{filter:brightness(1.1)}
+  button.btn:active{transform:scale(.98)}
+  button.btn.ghost{background:var(--card2); color:var(--text); border:1px solid var(--border)}
+  button.btn.small{padding:8px 12px; font-size:13px}
+  button.btn:disabled{opacity:.5; cursor:not-allowed}
+
+  .list{display:flex; flex-direction:column; gap:8px}
+  .item{display:flex; align-items:center; gap:12px; background:var(--card2); border:1px solid var(--border);
+        border-radius:12px; padding:12px 14px}
+  .item .en{font-weight:700; font-size:16px}
+  .item .ru{color:var(--muted); font-size:14px}
+  .item .grow{flex:1; min-width:0}
+  .item .del{background:transparent; border:0; color:#8b93b5; font-size:18px; cursor:pointer; padding:4px 8px}
+  .item .del:hover{color:var(--bad)}
+  .empty{color:var(--muted); text-align:center; padding:26px 10px; font-size:14px}
+
+  .qbox{text-align:center; padding:26px 18px}
+  .qword{font-size:30px; font-weight:800; letter-spacing:.5px; margin-bottom:6px; word-break:break-word}
+  .qhint{color:var(--muted); font-size:13px; margin-bottom:20px}
+  .answer{display:flex; gap:10px; max-width:460px; margin:0 auto}
+  .answer input{text-align:center; font-size:17px}
+  .feedback{margin-top:16px; font-size:16px; font-weight:700; min-height:24px}
+  .feedback.ok{color:var(--ok)}
+  .feedback.bad{color:var(--bad)}
+  .progress{height:6px; background:var(--card2); border-radius:99px; overflow:hidden; margin-bottom:16px}
+  .progress i{display:block; height:100%; background:linear-gradient(90deg,var(--accent),var(--accent2)); width:0; transition:.3s}
+  .result{text-align:center; padding:26px 10px}
+  .result .big{font-size:44px; font-weight:800; margin:8px 0}
+  .result .pct{font-size:18px; color:var(--muted)}
+
+  .syn-tag{display:inline-block; background:var(--card2); border:1px solid var(--border); border-radius:8px;
+           padding:2px 8px; font-size:12px; color:var(--muted); margin:2px 4px 0 0}
+
+  .authbox{text-align:center; padding:30px 18px}
+  .authbox h2{margin:0 0 6px; font-size:18px}
+  .authbox .sub{margin-bottom:18px}
+  .authbox .row{max-width:400px; margin:0 auto 10px}
+  .authbox .msg{font-size:13px; min-height:20px; margin-top:8px}
+  .authbox .msg.ok{color:var(--ok)}
+  .authbox .msg.bad{color:var(--bad)}
+
+  .badge{display:inline-flex; align-items:center; gap:6px; font-size:12px; padding:4px 10px;
+         border-radius:99px; border:1px solid var(--border); background:var(--card2); color:var(--muted)}
+  .badge.on{color:var(--ok); border-color:#22c55e55}
+  .badge.off{color:var(--bad); border-color:#ef444455}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px">
+    <h1>📚 Word Trainer</h1>
+    <span class="badge off" id="userBadge">не в аккаунте</span>
+  </div>
+  <div class="sub">Слова в облаке · аккаунт · тест с вводом ответа</div>
+
+  <div id="authScreen">
+    <div class="card authbox">
+      <h2>Войти или зарегистрироваться</h2>
+      <div class="sub">Email + пароль. Всё бесплатно.</div>
+      <div class="row">
+        <input type="email" id="authEmail" placeholder="email@example.com" autocomplete="email">
+      </div>
+      <div class="row">
+        <input type="password" id="authPass" placeholder="пароль (минимум 6 символов)" autocomplete="current-password">
+      </div>
+      <div class="row" style="justify-content:center">
+        <button class="btn" id="loginBtn">Войти</button>
+        <button class="btn ghost" id="signupBtn">Зарегистрироваться</button>
+      </div>
+      <div class="msg" id="authMsg"></div>
+      <div class="sub" style="margin-top:14px; font-size:12px">
+        После регистрации Supabase может попросить подтвердить email — проверь почту.
+      </div>
+    </div>
+  </div>
+
+  <div id="appScreen" style="display:none">
+    <div class="tabs">
+      <button class="tab active" data-tab="list">Список</button>
+      <button class="tab" data-tab="add">Добавить</button>
+      <button class="tab" data-tab="quiz">Тест</button>
+    </div>
+
+    <section id="tab-list">
+      <div class="card">
+        <div class="row" style="margin-bottom:14px">
+          <input type="text" id="search" placeholder="Поиск по словам...">
+          <button class="btn ghost small" id="logoutBtn">Выйти</button>
+        </div>
+        <div class="list" id="wordList"></div>
+      </div>
+    </section>
+
+    <section id="tab-add" style="display:none">
+      <div class="card">
+        <div class="row">
+          <input type="text" id="inEn" placeholder="English word" autocomplete="off">
+          <input type="text" id="inRu" placeholder="Перевод (русский)" autocomplete="off">
+          <button class="btn" id="addBtn">Добавить</button>
+        </div>
+        <div class="sub" style="margin:14px 0 0">Или пачкой: <code>apple — яблоко; cat — кот</code></div>
+        <div class="row" style="margin-top:10px">
+          <input type="text" id="bulk" placeholder="apple — яблоко; cat — кот; dog — собака">
+          <button class="btn ghost" id="bulkBtn">Добавить пачкой</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-quiz" style="display:none">
+      <div class="card" id="quizCard">
+        <div class="progress"><i id="progBar"></i></div>
+        <div class="qbox" id="qbox">
+          <div class="qword" id="qword">—</div>
+          <div class="qhint" id="qhint">Введите перевод на русском</div>
+          <div class="answer">
+            <input type="text" id="qinput" placeholder="ваш ответ..." autocomplete="off" autocapitalize="off">
+            <button class="btn" id="checkBtn">Проверить</button>
+          </div>
+          <div class="feedback" id="feedback"></div>
+          <div style="margin-top:18px">
+            <button class="btn ghost small" id="skipBtn">Пропустить →</button>
+          </div>
+        </div>
+        <div class="result" id="result" style="display:none">
+          <div class="sub">Результат</div>
+          <div class="big" id="resBig">0 / 0</div>
+          <div class="pct" id="resPct"></div>
+          <div style="margin-top:18px">
+            <button class="btn" id="againBtn">Пройти ещё раз</button>
+            <button class="btn ghost" id="backListBtn">К списку</button>
+          </div>
+        </div>
+      </div>
+      <div class="card" id="quizStartCard">
+        <div class="sub" style="margin-bottom:12px">Тест покажет английское слово — введите перевод.</div>
+        <div class="row">
+          <button class="btn" id="startQuiz">Начать тест</button>
+          <button class="btn ghost" id="startReverse">Наоборот (RU → EN)</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = 'https://salizdxporkzdwisfepj.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_84aVRvuKcQoirdk0vXkPCw_NuPCa4Bx';
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+let words = [];
+let quiz = null;
+let quizMode = 'en-ru';
+
+function normalize(s){
+  return (s||'').toLowerCase().trim()
+    .replace(/ё/g,'е')
+    .replace(/[.,!?;:()"']/g,'')
+    .replace(/\s+/g,' ');
+}
+function esc(s){
+  return (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+function splitSyn(s){
+  return (s||'').split(/[;,]/).map(x => x.trim()).filter(Boolean);
+}
+
+async function checkAuth(){
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) showApp(session.user);
+  else showAuth();
+}
+
+function showAuth(){
+  document.getElementById('authScreen').style.display = '';
+  document.getElementById('appScreen').style.display = 'none';
+  document.getElementById('userBadge').className = 'badge off';
+  document.getElementById('userBadge').textContent = 'не в аккаунте';
+}
+
+function showApp(user){
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('appScreen').style.display = '';
+  document.getElementById('userBadge').className = 'badge on';
+  document.getElementById('userBadge').textContent = '☁️ ' + (user.email || 'аккаунт');
+  loadWords();
+}
+
+document.getElementById('loginBtn').onclick = async () => {
+  const email = document.getElementById('authEmail').value.trim();
+  const pass = document.getElementById('authPass').value;
+  const msg = document.getElementById('authMsg');
+  if (!email || !pass) { msg.textContent = 'Заполни email и пароль'; msg.className = 'msg bad'; return; }
+  msg.textContent = 'Вход...'; msg.className = 'msg';
+  const { error } = await sb.auth.signInWithPassword({ email, password: pass });
+  if (error){ msg.textContent = error.message; msg.className = 'msg bad'; }
+  else { msg.textContent = 'Готово'; msg.className = 'msg ok'; }
+};
+
+document.getElementById('signupBtn').onclick = async () => {
+  const email = document.getElementById('authEmail').value.trim();
+  const pass = document.getElementById('authPass').value;
+  const msg = document.getElementById('authMsg');
+  if (!email || !pass) { msg.textContent = 'Заполни email и пароль'; msg.className = 'msg bad'; return; }
+  if (pass.length < 6){ msg.textContent = 'Пароль минимум 6 символов'; msg.className = 'msg bad'; return; }
+  msg.textContent = 'Регистрация...'; msg.className = 'msg';
+  const { error } = await sb.auth.signUp({ email, password: pass });
+  if (error){ msg.textContent = error.message; msg.className = 'msg bad'; }
+  else { msg.textContent = 'Проверь почту для подтверждения (если включено)'; msg.className = 'msg ok'; }
+};
+
+document.getElementById('logoutBtn').onclick = async () => {
+  await sb.auth.signOut();
+  words = [];
+  showAuth();
+};
+
+sb.auth.onAuthStateChange((event, session) => {
+  if (session) showApp(session.user);
+  else showAuth();
+});
+
+async function loadWords(){
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return;
+  const { data, error } = await sb.from('words')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: true });
+  if (error){ console.error(error); return; }
+  words = data || [];
+  renderList();
+}
+
+async function addWordToCloud(en, ru, syn){
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return false;
+  if (words.some(w => w.en.toLowerCase() === en.toLowerCase() && w.ru.toLowerCase() === ru.toLowerCase())) return false;
+  const { error } = await sb.from('words').insert({
+    user_id: user.id, en, ru, syn: syn || ''
+  });
+  if (error){ console.error(error); return false; }
+  return true;
+}
+
+async function deleteWordFromCloud(id){
+  await sb.from('words').delete().eq('id', id);
+}
+
+document.querySelectorAll('.tab').forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    ['list','add','quiz'].forEach(id => {
+      document.getElementById('tab-'+id).style.display = (id === t.dataset.tab) ? '' : 'none';
+    });
+    if (t.dataset.tab === 'list') renderList();
+  };
+});
+
+function renderList(){
+  const q = normalize(document.getElementById('search').value);
+  const list = document.getElementById('wordList');
+  const filtered = words.filter(w => !q || normalize(w.en).includes(q) || normalize(w.ru).includes(q));
+  if (!filtered.length){
+    list.innerHTML = `<div class="empty">${words.length ? 'Ничего не найдено' : 'Список пуст — добавь слова'}</div>`;
+    return;
+  }
+  list.innerHTML = filtered.map(w => {
+    const syns = splitSyn(w.syn);
+    const synHtml = syns.length ? `<div style="margin-top:4px">${syns.map(s=>`<span class="syn-tag">${esc(s)}</span>`).join('')}</div>` : '';
+    return `<div class="item">
+      <div class="grow">
+        <div class="en">${esc(w.en)}</div>
+        <div class="ru">${esc(w.ru)}</div>
+        ${synHtml}
+      </div>
+      <button class="del" data-id="${w.id}">✕</button>
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('.del').forEach(b => {
+    b.onclick = async () => {
+      await deleteWordFromCloud(b.dataset.id);
+      words = words.filter(w => String(w.id) !== String(b.dataset.id));
+      renderList();
+    };
+  });
+}
+document.getElementById('search').oninput = renderList;
+
+document.getElementById('addBtn').onclick = async () => {
+  const en = document.getElementById('inEn').value.trim();
+  const ru = document.getElementById('inRu').value.trim();
+  if (!en || !ru) return alert('Введи слово и перевод');
+  const ok = await addWordToCloud(en, ru, '');
+  if (ok){
+    document.getElementById('inEn').value = '';
+    document.getElementById('inRu').value = '';
+    await loadWords();
+  } else {
+    alert('Уже есть или ошибка');
+  }
+};
+
+document.getElementById('bulkBtn').onclick = async () => {
+  const raw = document.getElementById('bulk').value;
+  const parts = raw.split(/[;\n]+/).map(s => s.trim()).filter(Boolean);
+  let added = 0;
+  for (const p of parts){
+    const m = p.split(/\s*[—–\-:]\s*/);
+    if (m.length >= 2 && m[0].trim() && m[1].trim()){
+      const ok = await addWordToCloud(m[0].trim(), m[1].trim(), m[2] || '');
+      if (ok) added++;
+    }
+  }
+  if (added) document.getElementById('bulk').value = '';
+  await loadWords();
+  alert(added ? `Добавлено: ${added}` : 'Не распознано или уже есть');
+};
+
+document.getElementById('startQuiz').onclick = () => startQuiz('en-ru');
+document.getElementById('startReverse').onclick = () => startQuiz('ru-en');
+
+function startQuiz(mode){
+  if (words.length < 1) return alert('Сначала добавь слова');
+  quizMode = mode;
+  const pool = words.slice().sort(() => Math.random() - 0.5);
+  quiz = { pool, idx: 0, correct: 0, total: pool.length, answered: false };
+  document.getElementById('quizStartCard').style.display = 'none';
+  document.getElementById('quizCard').style.display = '';
+  document.getElementById('result').style.display = 'none';
+  document.getElementById('qbox').style.display = '';
+  showQuestion();
+}
+
+function showQuestion(){
+  const w = quiz.pool[quiz.idx];
+  quiz.answered = false;
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('feedback').className = 'feedback';
+  const input = document.getElementById('qinput');
+  input.value = '';
+  input.disabled = false;
+  document.getElementById('checkBtn').disabled = false;
+
+  if (quizMode === 'en-ru'){
+    document.getElementById('qword').textContent = w.en;
+    document.getElementById('qhint').textContent = 'Введите перевод на русском (или синоним)';
+    input.placeholder = 'перевод...';
+  } else {
+    document.getElementById('qword').textContent = w.ru;
+    document.getElementById('qhint').textContent = 'Введите слово на английском (или синоним)';
+    input.placeholder = 'english word...';
+  }
+  document.getElementById('progBar').style.width = (quiz.idx / quiz.total * 100) + '%';
+  input.focus();
+}
+
+function checkAnswer(){
+  if (!quiz || quiz.answered) return;
+  const w = quiz.pool[quiz.idx];
+  const input = document.getElementById('qinput');
+  const base = quizMode === 'en-ru' ? w.ru : w.en;
+  const user = normalize(input.value);
+  const fb = document.getElementById('feedback');
+  if (!user) return;
+
+  const candidates = [];
+  base.split(/[\/,;]/).forEach(x => candidates.push(x));
+  splitSyn(w.syn).forEach(x => candidates.push(x));
+  const variants = candidates.map(normalize).filter(Boolean);
+  const ok = variants.some(v => v === user || (v.length > 3 && (v.includes(user) || user.includes(v))));
+
+  quiz.answered = true;
+  input.disabled = true;
+  document.getElementById('checkBtn').disabled = true;
+
+  if (ok){
+    quiz.correct++;
+    fb.textContent = '✅ Верно!';
+    fb.className = 'feedback ok';
+  } else {
+    const hint = quizMode === 'en-ru' ? w.ru : w.en;
+    const synHint = splitSyn(w.syn).length ? ` (или: ${splitSyn(w.syn).join(', ')})` : '';
+    fb.textContent = `❌ Правильно: ${hint}${synHint}`;
+    fb.className = 'feedback bad';
+  }
+  setTimeout(nextQuestion, ok ? 700 : 1800);
+}
+
+function nextQuestion(){
+  if (!quiz) return;
+  quiz.idx++;
+  if (quiz.idx >= quiz.total) return finishQuiz();
+  showQuestion();
+}
+
+function finishQuiz(){
+  document.getElementById('qbox').style.display = 'none';
+  document.getElementById('result').style.display = '';
+  document.getElementById('progBar').style.width = '100%';
+  document.getElementById('resBig').textContent = `${quiz.correct} / ${quiz.total}`;
+  const pct = Math.round(quiz.correct / quiz.total * 100);
+  document.getElementById('resPct').textContent = `Точность: ${pct}%  ${pct === 100 ? '🏆 Идеально!' : pct >= 70 ? '👍 Хорошо!' : '💪 Ещё потренируйся'}`;
+  quiz = null;
+}
+
+document.getElementById('checkBtn').onclick = checkAnswer;
+document.getElementById('qinput').addEventListener('keydown', e => {
+  if (e.key === 'Enter'){
+    if (quiz && quiz.answered) nextQuestion();
+    else checkAnswer();
+  }
+});
+document.getElementById('skipBtn').onclick = () => { if (quiz) nextQuestion(); };
+document.getElementById('againBtn').onclick = () => startQuiz(quizMode);
+document.getElementById('backListBtn').onclick = () => {
+  document.querySelector('.tab[data-tab="list"]').click();
+};
+
+checkAuth();
+</script>
+</body>
+</html>
