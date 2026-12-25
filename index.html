@@ -83,6 +83,9 @@
          border-radius:99px; border:1px solid var(--border); background:var(--card2); color:var(--muted)}
   .badge.on{color:var(--ok); border-color:#22c55e55}
   .badge.off{color:var(--bad); border-color:#ef444455}
+  .badge.count{color:var(--accent); border-color:#5b8cff55}
+
+  .word-count{text-align:center; color:var(--muted); font-size:13px; margin-top:14px}
 </style>
 </head>
 <body>
@@ -90,6 +93,7 @@
   <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:4px">
     <h1>📚 Word Trainer</h1>
     <span class="badge off" id="userBadge">не в аккаунте</span>
+    <span class="badge count" id="wordCountBadge" style="display:none">📊 0 слов</span>
   </div>
   <div class="sub">Слова в облаке · аккаунт · тест с вводом ответа</div>
 
@@ -128,6 +132,7 @@
           <button class="btn ghost small" id="logoutBtn">Выйти</button>
         </div>
         <div class="list" id="wordList"></div>
+        <div class="word-count" id="wordCountText"></div>
       </div>
     </section>
 
@@ -216,6 +221,7 @@ function showAuth(){
   document.getElementById('appScreen').style.display = 'none';
   document.getElementById('userBadge').className = 'badge off';
   document.getElementById('userBadge').textContent = 'не в аккаунте';
+  document.getElementById('wordCountBadge').style.display = 'none';
 }
 
 function showApp(user){
@@ -223,6 +229,7 @@ function showApp(user){
   document.getElementById('appScreen').style.display = '';
   document.getElementById('userBadge').className = 'badge on';
   document.getElementById('userBadge').textContent = '☁️ ' + (user.email || 'аккаунт');
+  document.getElementById('wordCountBadge').style.display = '';
   loadWords();
 }
 
@@ -270,6 +277,16 @@ async function loadWords(){
   if (error){ console.error(error); return; }
   words = data || [];
   renderList();
+  updateWordCount();
+}
+
+function updateWordCount(){
+  const total = words.length;
+  const plural = total % 10 === 1 && total % 100 !== 11 ? 'слово'
+               : [2,3,4].includes(total % 10) && ![12,13,14].includes(total % 100) ? 'слова'
+               : 'слов';
+  document.getElementById('wordCountBadge').textContent = `📊 ${total} ${plural}`;
+  document.getElementById('wordCountText').textContent = `Всего слов: ${total}`;
 }
 
 async function addWordToCloud(en, ru, syn){
@@ -304,28 +321,30 @@ function renderList(){
   const filtered = words.filter(w => !q || normalize(w.en).includes(q) || normalize(w.ru).includes(q));
   if (!filtered.length){
     list.innerHTML = `<div class="empty">${words.length ? 'Ничего не найдено' : 'Список пуст — добавь слова'}</div>`;
-    return;
-  }
-  list.innerHTML = filtered.map(w => {
-    const syns = splitSyn(w.syn);
-    const synHtml = syns.length ? `<div style="margin-top:4px">${syns.map(s=>`<span class="syn-tag">${esc(s)}</span>`).join('')}</div>` : '';
-    return `<div class="item">
-      <div class="grow">
-        <div class="en">${esc(w.en)}</div>
-        <div class="ru">${esc(w.ru)}</div>
-        ${synHtml}
-      </div>
-      <button class="del" data-id="${w.id}">✕</button>
-    </div>`;
-  }).join('');
+  } else {
+    list.innerHTML = filtered.map(w => {
+      const syns = splitSyn(w.syn);
+      const synHtml = syns.length ? `<div style="margin-top:4px">${syns.map(s=>`<span class="syn-tag">${esc(s)}</span>`).join('')}</div>` : '';
+      return `<div class="item">
+        <div class="grow">
+          <div class="en">${esc(w.en)}</div>
+          <div class="ru">${esc(w.ru)}</div>
+          ${synHtml}
+        </div>
+        <button class="del" data-id="${w.id}">✕</button>
+      </div>`;
+    }).join('');
 
-  list.querySelectorAll('.del').forEach(b => {
-    b.onclick = async () => {
-      await deleteWordFromCloud(b.dataset.id);
-      words = words.filter(w => String(w.id) !== String(b.dataset.id));
-      renderList();
-    };
-  });
+    list.querySelectorAll('.del').forEach(b => {
+      b.onclick = async () => {
+        await deleteWordFromCloud(b.dataset.id);
+        words = words.filter(w => String(w.id) !== String(b.dataset.id));
+        renderList();
+        updateWordCount();
+      };
+    });
+  }
+  updateWordCount();
 }
 document.getElementById('search').oninput = renderList;
 
