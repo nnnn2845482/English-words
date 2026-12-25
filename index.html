@@ -27,12 +27,13 @@
 
   .card{background:var(--card); border:1px solid var(--border); border-radius:16px; padding:18px; margin-bottom:14px}
   .row{display:flex; gap:10px; flex-wrap:wrap}
-  input[type=text],input[type=password],input[type=email]{
+  input[type=text],input[type=password],input[type=email],select{
     flex:1; min-width:140px; padding:12px 14px; border-radius:11px; border:1px solid var(--border);
     background:var(--card2); color:var(--text); font-size:15px; outline:none; transition:.2s
   }
-  input:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,140,255,.18)}
+  input:focus, select:focus{border-color:var(--accent); box-shadow:0 0 0 3px rgba(91,140,255,.18)}
   input::placeholder{color:#6b7398}
+  select{appearance:none; cursor:pointer}
 
   button.btn{
     padding:12px 18px; border:0; border-radius:11px; cursor:pointer; font-size:15px; font-weight:600;
@@ -43,6 +44,10 @@
   button.btn.ghost{background:var(--card2); color:var(--text); border:1px solid var(--border)}
   button.btn.small{padding:8px 12px; font-size:13px}
   button.btn:disabled{opacity:.5; cursor:not-allowed}
+
+  .group-title{font-size:15px; font-weight:700; margin:18px 0 8px; display:flex; align-items:center; gap:8px}
+  .group-title .cnt{font-size:12px; color:var(--muted); font-weight:400}
+  .group-title:first-child{margin-top:0}
 
   .list{display:flex; flex-direction:column; gap:8px}
   .item{display:flex; align-items:center; gap:12px; background:var(--card2); border:1px solid var(--border);
@@ -95,7 +100,7 @@
     <span class="badge off" id="userBadge">не в аккаунте</span>
     <span class="badge count" id="wordCountBadge" style="display:none">📊 0 слов</span>
   </div>
-  <div class="sub">Слова в облаке · аккаунт · тест с вводом ответа</div>
+  <div class="sub">Слова в облаке · группы · аккаунт · тест</div>
 
   <div id="authScreen">
     <div class="card authbox">
@@ -131,13 +136,17 @@
           <input type="text" id="search" placeholder="Поиск по словам...">
           <button class="btn ghost small" id="logoutBtn">Выйти</button>
         </div>
-        <div class="list" id="wordList"></div>
+        <div id="wordList"></div>
         <div class="word-count" id="wordCountText"></div>
       </div>
     </section>
 
     <section id="tab-add" style="display:none">
       <div class="card">
+        <div class="row" style="margin-bottom:10px">
+          <select id="groupSelect"></select>
+          <button class="btn ghost small" id="newGroupBtn">＋ Новая группа</button>
+        </div>
         <div class="row">
           <input type="text" id="inEn" placeholder="English word" autocomplete="off">
           <input type="text" id="inRu" placeholder="Перевод (русский)" autocomplete="off">
@@ -148,6 +157,7 @@
           <input type="text" id="bulk" placeholder="apple — яблоко; cat — кот; dog — собака">
           <button class="btn ghost" id="bulkBtn">Добавить пачкой</button>
         </div>
+        <div class="sub" style="margin-top:8px; font-size:12px">Пачка добавится в группу, выбранную выше.</div>
       </div>
     </section>
 
@@ -177,7 +187,10 @@
         </div>
       </div>
       <div class="card" id="quizStartCard">
-        <div class="sub" style="margin-bottom:12px">Тест покажет английское слово — введите перевод.</div>
+        <div class="sub" style="margin-bottom:12px">Выбери группу для теста:</div>
+        <div class="row" style="margin-bottom:12px">
+          <select id="quizGroupSelect"></select>
+        </div>
         <div class="row">
           <button class="btn" id="startQuiz">Начать тест</button>
           <button class="btn ghost" id="startReverse">Наоборот (RU → EN)</button>
@@ -208,6 +221,15 @@ function esc(s){
 }
 function splitSyn(s){
   return (s||'').split(/[;,]/).map(x => x.trim()).filter(Boolean);
+}
+function getGroups(){
+  const set = new Set(words.map(w => w.grp || 'Общее'));
+  return Array.from(set).sort((a,b) => a.localeCompare(b,'ru'));
+}
+function plural(n){
+  return n % 10 === 1 && n % 100 !== 11 ? 'слово'
+       : [2,3,4].includes(n % 10) && ![12,13,14].includes(n % 100) ? 'слова'
+       : 'слов';
 }
 
 async function checkAuth(){
@@ -275,26 +297,58 @@ async function loadWords(){
     .eq('user_id', user.id)
     .order('created_at', { ascending: true });
   if (error){ console.error(error); return; }
-  words = data || [];
+  words = (data || []).map(w => ({ ...w, grp: w.grp || 'Общее' }));
   renderList();
   updateWordCount();
+  updateGroupSelects();
 }
 
 function updateWordCount(){
   const total = words.length;
-  const plural = total % 10 === 1 && total % 100 !== 11 ? 'слово'
-               : [2,3,4].includes(total % 10) && ![12,13,14].includes(total % 100) ? 'слова'
-               : 'слов';
-  document.getElementById('wordCountBadge').textContent = `📊 ${total} ${plural}`;
+  document.getElementById('wordCountBadge').textContent = `📊 ${total} ${plural(total)}`;
   document.getElementById('wordCountText').textContent = `Всего слов: ${total}`;
 }
 
-async function addWordToCloud(en, ru, syn){
+function updateGroupSelects(){
+  const groups = getGroups();
+  const addSel = document.getElementById('groupSelect');
+  const quizSel = document.getElementById('quizGroupSelect');
+  const prevAdd = addSel.value;
+  const prevQuiz = quizSel.value;
+
+  addSel.innerHTML = groups.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('')
+    + `<option value="__all__">Все группы</option>`;
+  if (prevAdd && [...addSel.options].some(o => o.value === prevAdd)) addSel.value = prevAdd;
+
+  quizSel.innerHTML = `<option value="__all__">Все слова (${words.length})</option>`
+    + groups.map(g => `<option value="${esc(g)}">${esc(g)} (${words.filter(w => w.grp === g).length})</option>`).join('');
+  if (prevQuiz && [...quizSel.options].some(o => o.value === prevQuiz)) quizSel.value = prevQuiz;
+}
+
+document.getElementById('newGroupBtn').onclick = async () => {
+  const name = prompt('Название новой группы:');
+  if (!name || !name.trim()) return;
+  const g = name.trim();
+  const sel = document.getElementById('groupSelect');
+  if (![...sel.options].some(o => o.value === g)){
+    const opt = document.createElement('option');
+    opt.value = g; opt.textContent = g;
+    sel.insertBefore(opt, sel.lastElementChild);
+  }
+  sel.value = g;
+  localStorage.setItem('wt_last_group', g);
+};
+
+document.getElementById('groupSelect').onchange = (e) => {
+  localStorage.setItem('wt_last_group', e.target.value);
+};
+
+async function addWordToCloud(en, ru, syn, grp){
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return false;
   if (words.some(w => w.en.toLowerCase() === en.toLowerCase() && w.ru.toLowerCase() === ru.toLowerCase())) return false;
   const { error } = await sb.from('words').insert({
-    user_id: user.id, en, ru, syn: syn || ''
+    user_id: user.id, en, ru, syn: syn || '', grp: grp || 'Общее'
   });
   if (error){ console.error(error); return false; }
   return true;
@@ -312,38 +366,55 @@ document.querySelectorAll('.tab').forEach(t => {
       document.getElementById('tab-'+id).style.display = (id === t.dataset.tab) ? '' : 'none';
     });
     if (t.dataset.tab === 'list') renderList();
+    if (t.dataset.tab === 'quiz') updateGroupSelects();
   };
 });
 
 function renderList(){
   const q = normalize(document.getElementById('search').value);
-  const list = document.getElementById('wordList');
+  const box = document.getElementById('wordList');
   const filtered = words.filter(w => !q || normalize(w.en).includes(q) || normalize(w.ru).includes(q));
   if (!filtered.length){
-    list.innerHTML = `<div class="empty">${words.length ? 'Ничего не найдено' : 'Список пуст — добавь слова'}</div>`;
-  } else {
-    list.innerHTML = filtered.map(w => {
-      const syns = splitSyn(w.syn);
-      const synHtml = syns.length ? `<div style="margin-top:4px">${syns.map(s=>`<span class="syn-tag">${esc(s)}</span>`).join('')}</div>` : '';
-      return `<div class="item">
-        <div class="grow">
-          <div class="en">${esc(w.en)}</div>
-          <div class="ru">${esc(w.ru)}</div>
-          ${synHtml}
-        </div>
-        <button class="del" data-id="${w.id}">✕</button>
-      </div>`;
-    }).join('');
-
-    list.querySelectorAll('.del').forEach(b => {
-      b.onclick = async () => {
-        await deleteWordFromCloud(b.dataset.id);
-        words = words.filter(w => String(w.id) !== String(b.dataset.id));
-        renderList();
-        updateWordCount();
-      };
-    });
+    box.innerHTML = `<div class="empty">${words.length ? 'Ничего не найдено' : 'Список пуст — добавь слова'}</div>`;
+    updateWordCount();
+    return;
   }
+
+  const groupsMap = {};
+  filtered.forEach(w => {
+    const g = w.grp || 'Общее';
+    if (!groupsMap[g]) groupsMap[g] = [];
+    groupsMap[g].push(w);
+  });
+
+  const groups = Object.keys(groupsMap).sort((a,b) => a.localeCompare(b,'ru'));
+  box.innerHTML = groups.map(g => `
+    <div class="group-title">${esc(g)} <span class="cnt">(${groupsMap[g].length})</span></div>
+    <div class="list">
+      ${groupsMap[g].map(w => {
+        const syns = splitSyn(w.syn);
+        const synHtml = syns.length ? `<div style="margin-top:4px">${syns.map(s=>`<span class="syn-tag">${esc(s)}</span>`).join('')}</div>` : '';
+        return `<div class="item">
+          <div class="grow">
+            <div class="en">${esc(w.en)}</div>
+            <div class="ru">${esc(w.ru)}</div>
+            ${synHtml}
+          </div>
+          <button class="del" data-id="${w.id}">✕</button>
+        </div>`;
+      }).join('')}
+    </div>
+  `).join('');
+
+  box.querySelectorAll('.del').forEach(b => {
+    b.onclick = async () => {
+      await deleteWordFromCloud(b.dataset.id);
+      words = words.filter(w => String(w.id) !== String(b.dataset.id));
+      renderList();
+      updateWordCount();
+      updateGroupSelects();
+    };
+  });
   updateWordCount();
 }
 document.getElementById('search').oninput = renderList;
@@ -351,8 +422,10 @@ document.getElementById('search').oninput = renderList;
 document.getElementById('addBtn').onclick = async () => {
   const en = document.getElementById('inEn').value.trim();
   const ru = document.getElementById('inRu').value.trim();
+  let grp = document.getElementById('groupSelect').value;
+  if (grp === '__all__') grp = 'Общее';
   if (!en || !ru) return alert('Введи слово и перевод');
-  const ok = await addWordToCloud(en, ru, '');
+  const ok = await addWordToCloud(en, ru, '', grp);
   if (ok){
     document.getElementById('inEn').value = '';
     document.getElementById('inRu').value = '';
@@ -364,27 +437,31 @@ document.getElementById('addBtn').onclick = async () => {
 
 document.getElementById('bulkBtn').onclick = async () => {
   const raw = document.getElementById('bulk').value;
+  let grp = document.getElementById('groupSelect').value;
+  if (grp === '__all__') grp = 'Общее';
   const parts = raw.split(/[;\n]+/).map(s => s.trim()).filter(Boolean);
   let added = 0;
   for (const p of parts){
     const m = p.split(/\s*[—–\-:]\s*/);
     if (m.length >= 2 && m[0].trim() && m[1].trim()){
-      const ok = await addWordToCloud(m[0].trim(), m[1].trim(), m[2] || '');
+      const ok = await addWordToCloud(m[0].trim(), m[1].trim(), m[2] || '', grp);
       if (ok) added++;
     }
   }
   if (added) document.getElementById('bulk').value = '';
   await loadWords();
-  alert(added ? `Добавлено: ${added}` : 'Не распознано или уже есть');
+  alert(added ? `Добавлено: ${added} (группа: ${grp})` : 'Не распознано или уже есть');
 };
 
 document.getElementById('startQuiz').onclick = () => startQuiz('en-ru');
 document.getElementById('startReverse').onclick = () => startQuiz('ru-en');
 
 function startQuiz(mode){
-  if (words.length < 1) return alert('Сначала добавь слова');
+  const sel = document.getElementById('quizGroupSelect').value;
+  const poolAll = sel === '__all__' ? words : words.filter(w => (w.grp || 'Общее') === sel);
+  if (!poolAll.length) return alert('В этой группе нет слов');
   quizMode = mode;
-  const pool = words.slice().sort(() => Math.random() - 0.5);
+  const pool = poolAll.slice().sort(() => Math.random() - 0.5);
   quiz = { pool, idx: 0, correct: 0, total: pool.length, answered: false };
   document.getElementById('quizStartCard').style.display = 'none';
   document.getElementById('quizCard').style.display = '';
@@ -473,7 +550,11 @@ document.getElementById('qinput').addEventListener('keydown', e => {
   }
 });
 document.getElementById('skipBtn').onclick = () => { if (quiz) nextQuestion(); };
-document.getElementById('againBtn').onclick = () => startQuiz(quizMode);
+document.getElementById('againBtn').onclick = () => {
+  document.getElementById('quizStartCard').style.display = '';
+  document.getElementById('quizCard').style.display = 'none';
+  document.getElementById('tab-quiz').scrollIntoView();
+};
 document.getElementById('backListBtn').onclick = () => {
   document.querySelector('.tab[data-tab="list"]').click();
 };
